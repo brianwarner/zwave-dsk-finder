@@ -44,7 +44,7 @@ npm start
 
 ## QR code
 
-A PNG file named `yyyy-mm-dd_hh-mm-ss_<device class>.png` is saved in the project folder. The name uses local time. The path is printed before the PIN.
+A PNG file named `yyyy-mm-dd_hh-mm-ss_<device class>.png` is saved in the project folder.
 
 The file is an S2 QR code, not a SmartStart code. It holds the DSK, the requested security keys, the device class, the product IDs and the current firmware version. It may differ from the label that came with the device.
 
