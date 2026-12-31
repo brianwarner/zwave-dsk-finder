@@ -7,7 +7,7 @@ import { exclude, include } from "../src/operations.js";
 
 type InclusionOptions = {
   userCallbacks: {
-    grantSecurityClasses(): Promise<unknown>;
+    grantSecurityClasses(request: { securityClasses: number[] }): Promise<unknown>;
     validateDSKAndEnterPIN(): Promise<unknown>;
     abort(): void;
   };
@@ -94,21 +94,21 @@ describe("include", () => {
     c.emit("inclusion state changed", InclusionState.Busy);
     c.emit("inclusion state changed", InclusionState.Idle);
     c.emit("node added", { id: 2 });
-    await expect(p).resolves.toEqual({ id: 2 });
+    await expect(p).resolves.toEqual({ node: { id: 2 }, requested: [] });
   });
 
   it("grants only S2 Unauthenticated", async () => {
     const c = fake();
     const p = include(c, 1000, signal(), () => {});
-    c.emit("node added", {});
-    await p;
     const callbacks = c.beginInclusion.mock.calls[0][0].userCallbacks;
-    await expect(callbacks.grantSecurityClasses()).resolves.toEqual({
+    await expect(callbacks.grantSecurityClasses({ securityClasses: [0, 2] })).resolves.toEqual({
       securityClasses: [SecurityClass.S2_Unauthenticated],
       clientSideAuth: false,
     });
     await expect(callbacks.validateDSKAndEnterPIN()).resolves.toBe(false);
     expect(callbacks.abort()).toBeUndefined();
+    c.emit("node added", {});
+    await expect(p).resolves.toMatchObject({ requested: [0, 2] });
   });
 
   it("fails when no device is added", async () => {

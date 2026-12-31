@@ -72,13 +72,17 @@ export function exclude(
   );
 }
 
-/** Includes one device, granting only S2 Unauthenticated so it sends its full key */
+/**
+ * Includes one device, granting only S2 Unauthenticated so it sends its full key.
+ * Also returns the security classes the device asked for.
+ */
 export function include(
   controller: ZWaveController,
   timeoutMs: number,
   signal: AbortSignal,
   ready: () => void,
-): Promise<ZWaveNode> {
+): Promise<{ node: ZWaveNode; requested: SecurityClass[] }> {
+  let requested: SecurityClass[] = [];
   return run<ZWaveNode>(
     controller,
     timeoutMs,
@@ -97,10 +101,13 @@ export function include(
       const started = await controller.beginInclusion({
         strategy: InclusionStrategy.Security_S2,
         userCallbacks: {
-          grantSecurityClasses: async () => ({
-            securityClasses: [SecurityClass.S2_Unauthenticated],
-            clientSideAuth: false,
-          }),
+          grantSecurityClasses: async (request) => {
+            requested = request.securityClasses;
+            return {
+              securityClasses: [SecurityClass.S2_Unauthenticated],
+              clientSideAuth: false,
+            };
+          },
           validateDSKAndEnterPIN: async () => false,
           abort: () => {},
         },
@@ -109,5 +116,5 @@ export function include(
       return started;
     },
     () => controller.stopInclusion(),
-  );
+  ).then((node) => ({ node, requested }));
 }

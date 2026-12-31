@@ -8,6 +8,14 @@ const mock = vi.hoisted(() => ({
   startError: undefined as Error | undefined,
   calls: [] as string[],
   failLastExclusion: false,
+  qrError: undefined as Error | undefined,
+}));
+
+vi.mock("../src/qr.js", () => ({
+  writeQr: async () => {
+    if (mock.qrError) throw mock.qrError;
+    return "/work/code.png";
+  },
 }));
 
 vi.mock("node:readline/promises", () => ({
@@ -71,6 +79,7 @@ beforeEach(() => {
     startError: undefined,
     calls: [],
     failLastExclusion: false,
+    qrError: undefined,
   });
 });
 afterEach(() => {
@@ -109,6 +118,19 @@ describe("main", () => {
     expect(output).toContain("Exclusion failed");
     expect(output.trimEnd().split("\n").at(-2)).toBe("DSK PIN:  35391");
     expect(process.exitCode).toBe(1);
+  });
+
+  it("reports the QR code path", async () => {
+    await main([], {});
+    expect(output).toContain("QR code:  /work/code.png");
+  });
+
+  it("still excludes and prints the DSK when the QR code fails", async () => {
+    mock.qrError = new Error("no answer");
+    await main([], {});
+    expect(mock.calls).toEqual(["exclude", "include", "exclude", "destroy"]);
+    expect(output).toContain("QR code not written: no answer");
+    expect(output.trimEnd().split("\n").at(-2)).toBe("DSK PIN:  35391");
   });
 
   it("excludes the device even without a DSK", async () => {

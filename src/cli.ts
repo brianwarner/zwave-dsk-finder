@@ -6,6 +6,7 @@ import { parseArgs } from "node:util";
 import { dskToString } from "@zwave-js/core";
 import { Driver } from "zwave-js";
 import { exclude, include } from "./operations.js";
+import { writeQr } from "./qr.js";
 
 const USAGE = `Usage: zwave-dsk-finder [--exclude] [--timeout <seconds>] [--help]
 
@@ -39,8 +40,14 @@ export async function startDriver(port: string): Promise<Driver> {
     storage: { cacheDir },
     // The device is excluded right away, so do not interview it
     interview: { disableOnNodeAdded: true },
-    // The key only has to last for one run
-    securityKeys: { S2_Unauthenticated: randomBytes(16) },
+    // The keys only have to last for one run. Only S2 Unauthenticated is granted.
+    // The others let the device's full key request be seen, for the QR code.
+    securityKeys: {
+      S2_Unauthenticated: randomBytes(16),
+      S2_Authenticated: randomBytes(16),
+      S2_AccessControl: randomBytes(16),
+      S0_Legacy: randomBytes(16),
+    },
   });
   const ready = new Promise<void>((resolve, reject) => {
     driver.once("driver ready", () => resolve());
@@ -69,17 +76,24 @@ export async function findDsk(
   driver: Driver,
   timeoutMs: number,
   signal: AbortSignal,
-  found: (dsk: string) => void,
+  found: (dsk: string, qrPath?: string) => void,
 ) {
   await excludeStep(driver, timeoutMs, signal);
 
-  const node = await include(driver.controller, timeoutMs, signal, () =>
+  const { node, requested } = await include(driver.controller, timeoutMs, signal, () =>
     console.log("\n>>> INCLUDE: put the device in inclusion mode now (usually a button press)."),
   );
   console.log(">>> Inclusion complete.");
 
   if (node.dsk) {
-    found(dskToString(node.dsk));
+    const dsk = dskToString(node.dsk);
+    found(dsk);
+    try {
+      found(dsk, await writeQr(node, dsk, requested));
+    } catch (e) {
+      console.error(`QR code not written: ${(e as Error).message}`);
+      process.exitCode = 1;
+    }
   } else {
     console.error("\nNo DSK: the device did not complete S2 Unauthenticated inclusion.");
     process.exitCode = 1;
@@ -122,12 +136,14 @@ export async function main(args: string[]): Promise<void> {
   const onSigint = () => abort.abort();
   process.once("SIGINT", onSigint);
   let dsk: string | undefined;
+  let qrPath: string | undefined;
   try {
     if (values.exclude) {
       await excludeStep(driver, seconds * 1000, abort.signal);
     } else {
-      await findDsk(driver, seconds * 1000, abort.signal, (found) => {
+      await findDsk(driver, seconds * 1000, abort.signal, (found, path) => {
         dsk = found;
+        qrPath = path;
       });
     }
   } catch (e) {
@@ -140,6 +156,7 @@ export async function main(args: string[]): Promise<void> {
     await driver.destroy();
   }
 
+  if (qrPath) console.log(`\nQR code:  ${qrPath}`);
   if (dsk) {
     console.log(`\nDSK PIN:  ${dsk.slice(0, 5)}`);
     console.log(`Full DSK: ${dsk}`);
