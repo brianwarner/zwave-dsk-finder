@@ -1,0 +1,16 @@
+*.swp
+.DS_Store
+__pycache__
+.env
+
+# Cache data and credentials
+cache/data/
+cache/.env
+events.log
+openhab.log
+
+
+# Build output
+node_modules/
+dist/
+coverage/
