@@ -38,8 +38,9 @@ export async function startDriver(port: string): Promise<Driver> {
     // "info" echoes the controller's inclusion and exclusion messages
     logConfig: { enabled: true, level: "info" },
     storage: { cacheDir },
-    // The device is excluded right away, so do not interview it
-    interview: { disableOnNodeAdded: true },
+    // Do not interview any device on the stick. The library labels this hook as
+    // internal, but has no public option that also skips the startup interviews.
+    testingHooks: { skipNodeInterview: true },
     // The keys only have to last for one run. Only S2 Unauthenticated is granted.
     // The others let the device's full key request be seen, for the QR code.
     securityKeys: {

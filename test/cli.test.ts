@@ -7,6 +7,7 @@ const mock = vi.hoisted(() => ({
   dsk: undefined as Uint8Array | undefined,
   startError: undefined as Error | undefined,
   calls: [] as string[],
+  options: undefined as unknown,
   failLastExclusion: false,
   qrError: undefined as Error | undefined,
 }));
@@ -48,6 +49,10 @@ vi.mock("zwave-js", async (original) => {
   class Driver extends EventEmitter {
     static enumerateSerialPorts = async () => mock.ports;
     controller = new Controller();
+    constructor(_port: string, options: unknown) {
+      super();
+      mock.options = options;
+    }
     async start() {
       setImmediate(() =>
         mock.startError ? this.emit("error", mock.startError) : this.emit("driver ready"),
@@ -118,6 +123,11 @@ describe("main", () => {
     expect(output).toContain("Exclusion failed");
     expect(output.trimEnd().split("\n").at(-2)).toBe("DSK PIN:  35391");
     expect(process.exitCode).toBe(1);
+  });
+
+  it("does not interview the devices on the stick", async () => {
+    await main([]);
+    expect(mock.options).toMatchObject({ testingHooks: { skipNodeInterview: true } });
   });
 
   it("reports the QR code path", async () => {
